@@ -1,0 +1,16 @@
+ARG GO_IMAGE=golang:1.26.5-alpine3.24
+ARG RUNTIME_IMAGE=alpine:3.24.1
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd/staticserver ./cmd/staticserver
+COPY cmd/probe ./cmd/probe
+RUN CGO_ENABLED=0 go test ./cmd/probe \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/microflower-static ./cmd/staticserver \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/microflower-probe ./cmd/probe
+FROM ${RUNTIME_IMAGE}
+RUN apk add --no-cache ca-certificates tzdata
+COPY --from=build /out/microflower-static /usr/local/bin/microflower-static
+COPY --from=build /out/microflower-probe /usr/local/bin/microflower-probe
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/microflower-static"]
